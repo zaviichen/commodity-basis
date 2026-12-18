@@ -204,7 +204,13 @@ def product_contracts_live(product: dict, quotes: dict[str, dict], session: date
         _root, year, month = parsed
         exp = roll.expiry_for(year, month, product["rule"])
         contracts.append({
-            "display": roll.display_symbol(product["code"], year, month, product["exchange"]),
+            "display": roll.display_symbol(
+                product.get("root") or product["code"],
+                year,
+                month,
+                product["exchange"],
+                product.get("suffix") or "",
+            ),
             "sina": sym,
             "year": year,
             "month": month,
@@ -216,15 +222,24 @@ def product_contracts_live(product: dict, quotes: dict[str, dict], session: date
     return contracts
 
 
+def _symbol(product: dict, year: int, month: int) -> str:
+    return roll.sina_symbol(
+        product.get("root") or product["code"],
+        year,
+        month,
+        product.get("suffix") or "",
+    )
+
+
 def candidate_symbols(product: dict, today: date) -> list[str]:
     start = roll.add_months(today.year, today.month, -3)
     end = roll.add_months(today.year, today.month, universe.HISTORY_END_MONTHS_AHEAD)
-    return [roll.sina_symbol(product["code"], y, m) for y, m in roll.month_iter(start, end)]
+    return [_symbol(product, y, m) for y, m in roll.month_iter(start, end)]
 
 
 def history_symbols(product: dict, today: date) -> list[str]:
     end = roll.add_months(today.year, today.month, universe.HISTORY_END_MONTHS_AHEAD)
-    return [roll.sina_symbol(product["code"], y, m) for y, m in roll.month_iter(universe.HISTORY_START, end)]
+    return [_symbol(product, y, m) for y, m in roll.month_iter(universe.HISTORY_START, end)]
 
 
 def round_or_none(value, ndigits):
@@ -291,7 +306,13 @@ def build_panel(product: dict, today: date) -> dict[date, list[dict]]:
             continue
         _root, year, month = parsed
         exp = roll.expiry_for(year, month, product["rule"])
-        display = roll.display_symbol(product["code"], year, month, product["exchange"])
+        display = roll.display_symbol(
+            product.get("root") or product["code"],
+            year,
+            month,
+            product["exchange"],
+            product.get("suffix") or "",
+        )
         for bar in bars:
             d = date.fromisoformat(bar["d"])
             panel.setdefault(d, []).append({
@@ -438,16 +459,11 @@ def live_product(product: dict, today: date, history_rows: list[dict]) -> dict:
 def selected_products(only: str) -> list[dict]:
     wanted = {p.strip() for p in only.split(",") if p.strip()}
     products = []
-    for code, name, exchange, sector, rule in universe.PRODUCTS:
-        if wanted and code not in wanted:
+    for row in universe.PRODUCTS:
+        item = universe.expand(row)
+        if wanted and item["code"] not in wanted:
             continue
-        products.append({
-            "code": code,
-            "name": name,
-            "exchange": exchange,
-            "sector": sector,
-            "rule": rule,
-        })
+        products.append(item)
     return products
 
 
@@ -636,7 +652,7 @@ def main() -> int:
                 "min_samples": roll.MIN_SAMPLES,
                 "spot": "页面现货是近月未到期合约代理。不使用港口价、品牌价或厂库现金价。",
                 "history_price": "日K结算价（结算为0时用收盘）。快照曲线用最新价。",
-                "expiry": "未到期合约：上期所金属与黑色为合约月15日遇周末顺延；燃料油/原油/低硫燃料油为交割月前最后工作日；其余为大商所/郑商所/广期所风格的合约月第10个工作日。未剔除法定节假日。",
+                "expiry": "未到期按工作日近似，未剔除法定节假日。上期所与能源中心多数品种为合约月15日遇周末顺延；燃料油、原油、低硫燃料油和三个化工月均价为交割月前最后一个工作日；鸡蛋、生猪、苯乙烯、液化石油气、纯苯、原木为合约月倒数第4个工作日。乙二醇沿用已发布的第10个工作日近似。其余大商所、郑商所、广期所品种为合约月第10个工作日。",
                 **specs.methodology_fields(),
             },
             "products": snapshots,

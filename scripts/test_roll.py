@@ -44,6 +44,13 @@ class ExpiryTests(unittest.TestCase):
     def test_prev_month_end_january(self):
         self.assertEqual(roll.prev_month_last_weekday(2025, 1), date(2024, 12, 31))
 
+    def test_last4_matches_hog_and_egg_calendars(self):
+        # LH2701 last trade is the 4th-to-last weekday of January 2027.
+        self.assertEqual(roll.nth_last_weekday(2027, 1, 4), date(2027, 1, 26))
+        # JD2612 / EB2612 last trade is 2026-12-28.
+        self.assertEqual(roll.nth_last_weekday(2026, 12, 4), date(2026, 12, 28))
+        self.assertEqual(roll.expiry_for(2027, 1, "last4"), date(2027, 1, 26))
+
 
 class SessionDateTests(unittest.TestCase):
     def test_saturday_after_midnight_is_friday(self):
@@ -72,6 +79,13 @@ class SymbolTests(unittest.TestCase):
         self.assertEqual(roll.parse_yymm("OI2705"), ("OI", 2027, 5))
         self.assertEqual(roll.parse_yymm("m2701"), ("M", 2027, 1))
         self.assertIsNone(roll.parse_yymm("TA701"))
+
+    def test_monthly_average_symbol(self):
+        self.assertEqual(roll.parse_yymm("l2702F"), ("L", 2027, 2))
+        self.assertEqual(roll.parse_yymm("PP2702F"), ("PP", 2027, 2))
+        self.assertEqual(roll.sina_symbol("l", 2027, 2, "F"), "L2702F")
+        self.assertEqual(roll.display_symbol("l", 2027, 2, "DCE", "F"), "l2702F")
+        self.assertEqual(roll.display_symbol("pp", 2027, 2, "DCE", "F"), "pp2702F")
 
 
 class LeadershipTests(unittest.TestCase):
