@@ -80,6 +80,22 @@ def prev_month_last_weekday(year: int, month: int) -> date:
     return d
 
 
+def nth_last_weekday(year: int, month: int, n: int) -> date:
+    """Nth-to-last Mon–Fri of the month. Holidays are not removed."""
+    if n < 1:
+        raise ValueError(n)
+    last = calendar.monthrange(year, month)[1]
+    d = date(year, month, last)
+    seen = 0
+    while d.month == month:
+        if d.weekday() < 5:
+            seen += 1
+            if seen == n:
+                return d
+        d -= timedelta(days=1)
+    raise ValueError(f"month {year}-{month} has no weekday #{n} from the end")
+
+
 def expiry_for(year: int, month: int, rule: str) -> date:
     if rule == "d15":
         return day15_forward(year, month)
@@ -87,6 +103,8 @@ def expiry_for(year: int, month: int, rule: str) -> date:
         return nth_weekday(year, month, 10)
     if rule == "prev_eom":
         return prev_month_last_weekday(year, month)
+    if rule == "last4":
+        return nth_last_weekday(year, month, 4)
     raise ValueError(rule)
 
 
@@ -118,8 +136,11 @@ def session_trade_date(d: date, hhmmss: str) -> date:
 
 
 def parse_yymm(symbol: str) -> tuple[str, int, int] | None:
-    """Split RB2701 / OI2701 / m2701 into (root, year, month)."""
+    """Split RB2701 / OI2701 / m2701 / l2702F into (root, year, month)."""
     raw = symbol.strip()
+    # Monthly-average futures keep a trailing letter after the month (l2702F).
+    if len(raw) >= 6 and raw[-1].isalpha() and raw[-5:-1].isdigit():
+        raw = raw[:-1]
     i = 0
     while i < len(raw) and raw[i].isalpha():
         i += 1
@@ -133,14 +154,16 @@ def parse_yymm(symbol: str) -> tuple[str, int, int] | None:
     return root.upper(), year, month
 
 
-def sina_symbol(code: str, year: int, month: int) -> str:
-    return f"{code.upper()}{year % 100:02d}{month:02d}"
+def sina_symbol(code: str, year: int, month: int, suffix: str = "") -> str:
+    return f"{code.upper()}{year % 100:02d}{month:02d}{suffix.upper()}"
 
 
-def display_symbol(code: str, year: int, month: int, exchange: str) -> str:
-    raw = sina_symbol(code, year, month)
+def display_symbol(code: str, year: int, month: int, exchange: str, suffix: str = "") -> str:
+    raw = sina_symbol(code, year, month, suffix)
     if exchange == "CZCE":
         return raw
+    if suffix:
+        return raw[: -len(suffix)].lower() + suffix.upper()
     return raw.lower()
 
 
